@@ -1763,9 +1763,13 @@ class StudioViewModel(
         }
     }
 
-    fun loadEnvironmentFiles(path: String = "workspace") {
+    fun loadEnvironmentFiles(
+        path: String = "workspace",
+        environmentIdOverride: String? = null
+    ) {
         val session = _uiState.value.activeSession ?: return
-        if (LocalAndroidAgent.isLocalEnvironment(session.environmentId)) {
+        val overrideClean = InteractionsClient.cleanEnvironmentId(environmentIdOverride.orEmpty())
+        if (overrideClean.isBlank() && LocalAndroidAgent.isLocalEnvironment(session.environmentId)) {
             val workdir = LocalAndroidAgent.extractWorkdirFromEnvId(
                 session.environmentId,
                 LocalAndroidAgent.getDefaultAndroidWorkdir()
@@ -1815,7 +1819,11 @@ class StudioViewModel(
             return
         }
 
-        val envId = InteractionsClient.cleanEnvironmentId(session.environmentId)
+        val envId = if (overrideClean.isNotBlank()) {
+            overrideClean
+        } else {
+            InteractionsClient.cleanEnvironmentId(session.environmentId)
+        }
         val apiKey = _uiState.value.apiKey
         if (envId.isBlank() || envId == "remote") {
             showError("Esta sessão ainda não possui um environment_id ativo.")
@@ -1825,8 +1833,11 @@ class StudioViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isListingFiles = true, errorMessage = null) }
             try {
-                val knownPaths = session.uploadedFiles.map { it.targetPath } +
-                    session.sources.map { it.target }
+                val knownPaths = if (overrideClean.isNotBlank()) {
+                    emptyList()
+                } else {
+                    session.uploadedFiles.map { it.targetPath } + session.sources.map { it.target }
+                }
                 val (resolvedPath, entries) = InteractionsClient.listEnvironmentFiles(
                     environmentId = envId,
                     path = path,
@@ -1854,11 +1865,17 @@ class StudioViewModel(
 
     fun downloadAndShareEnvironmentFileOrSnapshot(
         context: Context,
-        path: String? = null
+        path: String? = null,
+        environmentIdOverride: String? = null
     ) {
         val session = _uiState.value.activeSession ?: return
-        val isLocal = LocalAndroidAgent.isLocalEnvironment(session.environmentId)
-        val envId = InteractionsClient.cleanEnvironmentId(session.environmentId)
+        val overrideClean = InteractionsClient.cleanEnvironmentId(environmentIdOverride.orEmpty())
+        val isLocal = overrideClean.isBlank() && LocalAndroidAgent.isLocalEnvironment(session.environmentId)
+        val envId = if (overrideClean.isNotBlank()) {
+            overrideClean
+        } else {
+            InteractionsClient.cleanEnvironmentId(session.environmentId)
+        }
         val apiKey = _uiState.value.apiKey
         if (!isLocal && (envId.isBlank() || envId == "remote")) {
             showError("Nenhum environment_id ativo para download.")

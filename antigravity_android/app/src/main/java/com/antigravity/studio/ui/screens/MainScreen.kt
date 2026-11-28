@@ -796,9 +796,11 @@ fun MainScreen(viewModel: StudioViewModel) {
                     resumable = resumable
                 )
             },
-            onListFiles = { path -> viewModel.loadEnvironmentFiles(path) },
-            onDownloadFileOrSnapshot = { path ->
-                viewModel.downloadAndShareEnvironmentFileOrSnapshot(context, path)
+            onListFiles = { path, envIdOverride ->
+                viewModel.loadEnvironmentFiles(path, envIdOverride)
+            },
+            onDownloadFileOrSnapshot = { path, envIdOverride ->
+                viewModel.downloadAndShareEnvironmentFileOrSnapshot(context, path, envIdOverride)
             },
             onLoadRemoteEnvironments = { viewModel.loadRemoteEnvironments() },
             onDeleteRemoteEnvironments = { ids -> viewModel.deleteRemoteEnvironments(ids) },

@@ -524,14 +524,15 @@ fun SandboxManagerSheet(
     onProvisionEnvironment: () -> Unit,
     onUploadFiles: (List<Uri>, String, Boolean, Boolean, Boolean, Boolean) -> Unit,
     onUploadFolder: (Uri, String, Boolean, Boolean) -> Unit,
-    onListFiles: (String) -> Unit,
-    onDownloadFileOrSnapshot: (String?) -> Unit,
+    onListFiles: (String, String?) -> Unit,
+    onDownloadFileOrSnapshot: (String?, String?) -> Unit,
     onLoadRemoteEnvironments: () -> Unit,
     onDeleteRemoteEnvironments: (List<String>) -> Unit,
     onUseRemoteEnvironment: (String) -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+    var inspectedEnvId by remember { mutableStateOf<String?>(null) }
     var targetPath by remember { mutableStateOf("/workspace") }
     var overwrite by remember { mutableStateOf(true) }
     var extractArchive by remember { mutableStateOf(false) }
@@ -696,6 +697,43 @@ fun SandboxManagerSheet(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 // Explorador de arquivos do sandbox
+                val effectiveExplorerEnvId = inspectedEnvId ?: session.environmentId
+                val hasExplorerEnv = effectiveExplorerEnvId.isNotBlank()
+
+                if (inspectedEnvId != null) {
+                    Surface(
+                        color = Slate800,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                "🔍 Explorando: $inspectedEnvId",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = Sky400,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    inspectedEnvId = null
+                                    if (session.environmentId.isNotBlank()) {
+                                        onListFiles(browsePath, null)
+                                    }
+                                }
+                            ) {
+                                Text("Voltar à sessão", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -707,8 +745,8 @@ fun SandboxManagerSheet(
                         fontWeight = FontWeight.SemiBold
                     )
                     IconButton(
-                        enabled = !isListingFiles && session.environmentId.isNotBlank(),
-                        onClick = { onListFiles(browsePath) }
+                        enabled = !isListingFiles && hasExplorerEnv,
+                        onClick = { onListFiles(browsePath, inspectedEnvId) }
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = "Listar arquivos")
                     }
@@ -726,8 +764,8 @@ fun SandboxManagerSheet(
                         modifier = Modifier.weight(1f)
                     )
                     OutlinedButton(
-                        enabled = !isListingFiles && session.environmentId.isNotBlank(),
-                        onClick = { onListFiles(browsePath) }
+                        enabled = !isListingFiles && hasExplorerEnv,
+                        onClick = { onListFiles(browsePath, inspectedEnvId) }
                     ) {
                         Text("Listar")
                     }
@@ -751,9 +789,9 @@ fun SandboxManagerSheet(
                                     .clickable {
                                         if (entry.isDirectory) {
                                             browsePath = entry.path
-                                            onListFiles(entry.path)
+                                            onListFiles(entry.path, inspectedEnvId)
                                         } else {
-                                            onDownloadFileOrSnapshot(entry.path)
+                                            onDownloadFileOrSnapshot(entry.path, inspectedEnvId)
                                         }
                                     }
                             ) {
@@ -789,7 +827,7 @@ fun SandboxManagerSheet(
                                             }
                                         }
                                     }
-                                    IconButton(onClick = { onDownloadFileOrSnapshot(entry.path) }) {
+                                    IconButton(onClick = { onDownloadFileOrSnapshot(entry.path, inspectedEnvId) }) {
                                         Icon(
                                             Icons.Default.CloudDownload,
                                             contentDescription = "Baixar",
@@ -1041,6 +1079,21 @@ fun SandboxManagerSheet(
                                         ) {
                                             Text("Usar", fontSize = 11.sp)
                                         }
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            inspectedEnvId = env.id
+                                            browsePath = "workspace"
+                                            selectedTab = 0
+                                            onListFiles("workspace", env.id)
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.FolderOpen,
+                                            contentDescription = "Explorar arquivos",
+                                            tint = Sky400,
+                                            modifier = Modifier.size(18.dp)
+                                        )
                                     }
                                     IconButton(
                                         enabled = !isDeletingEnvironments,

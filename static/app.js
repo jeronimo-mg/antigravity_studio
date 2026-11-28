@@ -2924,6 +2924,7 @@ function renderRemoteEnvironmentsList() {
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           ${!isCurrent ? `<button onclick="useRemoteEnvironmentForCurrentSession('${safeId}')" class="px-2 py-1 rounded bg-studio-card hover:bg-gray-800 border border-studio-border text-[11px] text-sky-300">Usar</button>` : ""}
+          <button onclick="openEnvFilesModal('${safeId}')" title="Explorar arquivos do environment" class="px-2 py-1 rounded bg-studio-card hover:bg-gray-800 border border-studio-border text-[11px] text-sky-300">📂</button>
           <button onclick="deleteSingleRemoteEnvironment('${safeId}')" class="px-2 py-1 rounded bg-red-600/20 hover:bg-red-600/40 border border-red-500/40 text-[11px] text-red-300">Excluir</button>
         </div>
       </div>
