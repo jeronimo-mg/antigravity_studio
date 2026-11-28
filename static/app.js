@@ -2312,16 +2312,26 @@ async function submitUploadToEnvironment() {
 // COM DOWNLOAD INDIVIDUAL DE ARQUIVOS E PASTAS
 // ============================================================================
 
-async function openEnvFilesModal() {
+let _inspectedRemoteEnvId = null;
+
+async function openEnvFilesModal(envIdOverride = null) {
+  _inspectedRemoteEnvId = envIdOverride
+    ? String(envIdOverride).trim().replace(/^environments\//, "")
+    : null;
   const modal = document.getElementById("envFilesModal");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
   const filterEl = document.getElementById("envFilesFilterInput");
   if (filterEl) filterEl.value = "";
-  const isLocal = currentSession && currentSession.execution_mode === "local";
+  const isLocal = !_inspectedRemoteEnvId && currentSession && currentSession.execution_mode === "local";
   const titleEl = document.getElementById("envFilesModalTitle");
   const pathInput = document.getElementById("envFilesPathInput");
-  if (isLocal) {
+  if (_inspectedRemoteEnvId) {
+    if (titleEl) titleEl.textContent = `Arquivos no Environment (${_inspectedRemoteEnvId}) — Explorar e Baixar`;
+    if (pathInput && (!pathInput.value || pathInput.value === ".")) {
+      pathInput.value = "workspace";
+    }
+  } else if (isLocal) {
     const localDir = document.getElementById("localWorkdirInput")?.value?.trim() || defaultLocalWorkdir || ".";
     if (titleEl) titleEl.textContent = `Arquivos na Máquina Local (${localDir}) — Explorar e Baixar`;
     if (pathInput && (pathInput.value === "workspace" || !pathInput.value)) {
@@ -2337,6 +2347,7 @@ async function openEnvFilesModal() {
 }
 
 function closeEnvFilesModal() {
+  _inspectedRemoteEnvId = null;
   const modal = document.getElementById("envFilesModal");
   modal.classList.add("hidden");
   modal.classList.remove("flex");
@@ -2481,9 +2492,9 @@ function downloadCurrentEnvFolder() {
 }
 
 async function downloadSpecificEnvFile(filePath, btnEl = null) {
-  const isLocal = currentSession && currentSession.execution_mode === "local";
+  const isLocal = !_inspectedRemoteEnvId && currentSession && currentSession.execution_mode === "local";
   const envInput = document.getElementById("environmentIdInput");
-  let targetEnv = (envInput?.value || (currentSession && currentSession.environment_id) || "").trim();
+  let targetEnv = _inspectedRemoteEnvId || (envInput?.value || (currentSession && currentSession.environment_id) || "").trim();
   if (isLocal && !targetEnv.startsWith("local:")) {
     const localDir = document.getElementById("localWorkdirInput")?.value?.trim() || defaultLocalWorkdir || ".";
     targetEnv = `local:${localDir}`;
@@ -2503,7 +2514,7 @@ async function downloadSpecificEnvFile(filePath, btnEl = null) {
 
   try {
     const qs = cleanPath ? `?${new URLSearchParams({ path: cleanPath }).toString()}` : "";
-    const url = (currentSession && currentSession.id)
+    const url = (!_inspectedRemoteEnvId && currentSession && currentSession.id)
       ? `/api/sessions/${currentSession.id}/environment/download${qs}`
       : `/api/environments/${encodeURIComponent(targetEnv)}/download${qs}`;
 
@@ -2560,9 +2571,9 @@ async function refreshEnvFilesList() {
   const container = document.getElementById("envFilesListContainer");
   if (!container) return;
 
-  const isLocal = currentSession && currentSession.execution_mode === "local";
+  const isLocal = !_inspectedRemoteEnvId && currentSession && currentSession.execution_mode === "local";
   const localDir = document.getElementById("localWorkdirInput")?.value?.trim() || defaultLocalWorkdir || ".";
-  let envId = (document.getElementById("environmentIdInput").value || "").trim();
+  let envId = _inspectedRemoteEnvId || (document.getElementById("environmentIdInput").value || "").trim();
   if (isLocal) {
     envId = `local:${localDir}`;
   }
@@ -2588,7 +2599,7 @@ async function refreshEnvFilesList() {
 
   try {
     const qs = new URLSearchParams({ path: pathVal, recursive: String(recursive) }).toString();
-    const url = (currentSession && currentSession.id)
+    const url = (!_inspectedRemoteEnvId && currentSession && currentSession.id)
       ? `/api/sessions/${currentSession.id}/environment/files?${qs}`
       : `/api/environments/${encodeURIComponent(envId)}/files?${qs}`;
 

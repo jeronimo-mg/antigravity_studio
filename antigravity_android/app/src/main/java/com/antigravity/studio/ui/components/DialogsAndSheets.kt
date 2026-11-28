@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
@@ -625,7 +626,7 @@ fun SandboxManagerSheet(
                             }
                             Button(
                                 enabled = !isDownloadingSnapshot && session.environmentId.isNotBlank(),
-                                onClick = { onDownloadFileOrSnapshot(null) },
+                                onClick = { onDownloadFileOrSnapshot(null, null) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
