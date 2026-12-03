@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import fnmatch
 import html
 import json
@@ -213,7 +214,9 @@ def tool_execute_bash(
                     )
 
         use_ps_on_win = False
+        has_multiline_on_win = False
         if sys.platform == "win32":
+            has_multiline_on_win = ("\n" in exec_cmd or "\r" in exec_cmd)
             ps_markers = (
                 "Get-", "Set-", "Invoke-", "Select-Object", "Where-Object",
                 "Format-Table", "Format-List", "$env:", "Get-CimInstance",
@@ -221,12 +224,23 @@ def tool_execute_bash(
                 "winget ",
             )
             unix_cmds = ("ls ", "ls\t", "cat ", "pwd", "uname", "df ", "free ", "ps ", "which ")
-            if any(m.lower() in exec_cmd.lower() for m in ps_markers) or exec_cmd.lower() in ("ls", "pwd", "ps") or any(exec_cmd.lower().startswith(u) for u in unix_cmds):
+            if (
+                has_multiline_on_win
+                or any(m.lower() in exec_cmd.lower() for m in ps_markers)
+                or exec_cmd.lower() in ("ls", "pwd", "ps")
+                or any(exec_cmd.lower().startswith(u) for u in unix_cmds)
+            ):
                 use_ps_on_win = True
 
         if sys.platform == "win32" and use_ps_on_win:
+            ps_script = (
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n"
+                "$OutputEncoding = [System.Text.Encoding]::UTF8\n"
+                + exec_cmd
+            )
+            ps_b64 = base64.b64encode(ps_script.encode("utf-16-le")).decode("ascii")
             proc = subprocess.run(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", exec_cmd],
+                ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", ps_b64],
                 cwd=effective_cwd,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
@@ -1922,8 +1936,6 @@ async def run_local_agent_turn(
                         extracted_agent_title = cand_title
                     if executed_any_local_tool:
                         candidate_final = _strip_sandbox_refusal_disclaimers(candidate_final)
-                        if not candidate_final.strip():
-                            candidate_final = _format_local_execution_fallback_summary(accumulated_steps)
 
                     if not candidate_final.strip():
                         if (
@@ -1933,12 +1945,26 @@ async def run_local_agent_turn(
                             and hop_raw_status not in ("failed", "cancelled")
                         ):
                             empty_output_retries += 1
-                            current_hop_input = (
-                                "Sua resposta anterior veio sem conteúdo textual final. "
-                                "Por favor, responda diretamente ao meu último pedido "
-                                f"ou emita o bloco ```json:local-action correspondente.\n\nPedido:\n{prompt}"
-                            )
+                            if executed_any_local_tool:
+                                current_hop_input = (
+                                    "Sua resposta anterior veio vazia após a execução da última ferramenta local, "
+                                    "sem confirmar se a tarefa foi concluída e sem emitir um novo bloco ```json:local-action. "
+                                    "Se ainda faltam etapas para concluir o pedido (como editar ou verificar arquivos), "
+                                    "emita o próximo bloco ```json:local-action agora. "
+                                    "Se a tarefa já foi totalmente concluída, apresente o resumo final.\n\n"
+                                    f"Pedido original:\n{prompt}"
+                                )
+                            else:
+                                current_hop_input = (
+                                    "Sua resposta anterior veio sem conteúdo textual final. "
+                                    "Por favor, responda diretamente ao meu último pedido "
+                                    f"ou emita o bloco ```json:local-action correspondente.\n\nPedido:\n{prompt}"
+                                )
                             continue
+                        if executed_any_local_tool:
+                            candidate_final = _format_local_execution_fallback_summary(accumulated_steps)
+
+                    if not candidate_final.strip():
                         final_status = "failed"
                         final_output_text = (
                             f"❌ O modelo ({underlying_model}) retornou resposta vazia neste turno "
