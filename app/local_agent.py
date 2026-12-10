@@ -1868,13 +1868,11 @@ async def run_local_agent_turn(
 
                 hop_raw_id = str(hop_data.get("id") or "").strip()
                 hop_raw_status = str(hop_data.get("status") or "").strip()
-                if (
+                hop_is_chainable = (
                     hop_raw_id.startswith("v1_")
                     and hop_raw_status not in ("failed", "cancelled")
                     and not hop_data.get("_polling_failed")
-                ):
-                    final_api_id = hop_raw_id
-                    current_prev_id = hop_raw_id
+                )
 
                 _sum_usage_dicts(accumulated_usage, hop_data.get("usage") or {})
 
@@ -1937,6 +1935,7 @@ async def run_local_agent_turn(
                     if executed_any_local_tool:
                         candidate_final = _strip_sandbox_refusal_disclaimers(candidate_final)
 
+                    used_empty_fallback = False
                     if not candidate_final.strip():
                         if (
                             empty_output_retries < 1
@@ -1945,24 +1944,42 @@ async def run_local_agent_turn(
                             and hop_raw_status not in ("failed", "cancelled")
                         ):
                             empty_output_retries += 1
+                            # Não encadeia o retry em cima de uma interação que acabou de retornar vazia
+                            current_prev_id = None
                             if executed_any_local_tool:
+                                local_summary = _format_local_execution_fallback_summary(accumulated_steps)
                                 current_hop_input = (
+                                    f"{sys_inst}{history_block}\n\n"
+                                    f"Pedido original:\n{prompt}\n\n"
+                                    f"Ações já executadas na minha máquina local até o momento:\n{local_summary}\n\n"
                                     "Sua resposta anterior veio vazia após a execução da última ferramenta local, "
                                     "sem confirmar se a tarefa foi concluída e sem emitir um novo bloco ```json:local-action. "
                                     "Se ainda faltam etapas para concluir o pedido (como editar ou verificar arquivos), "
                                     "emita o próximo bloco ```json:local-action agora. "
-                                    "Se a tarefa já foi totalmente concluída, apresente o resumo final.\n\n"
-                                    f"Pedido original:\n{prompt}"
+                                    "Se a tarefa já foi totalmente concluída, apresente o resumo final."
                                 )
                             else:
                                 current_hop_input = (
+                                    f"{sys_inst}{history_block}\n\n"
                                     "Sua resposta anterior veio sem conteúdo textual final. "
                                     "Por favor, responda diretamente ao meu último pedido "
                                     f"ou emita o bloco ```json:local-action correspondente.\n\nPedido:\n{prompt}"
                                 )
                             continue
                         if executed_any_local_tool:
-                            candidate_final = _format_local_execution_fallback_summary(accumulated_steps)
+                            used_empty_fallback = True
+                            fallback_summary = _format_local_execution_fallback_summary(accumulated_steps)
+                            if hop_data.get("_polling_failed"):
+                                fallback_note = (
+                                    "⚠️ *Aviso: O polling da API falhou ou excedeu o tempo limite antes de o modelo "
+                                    "gerar a resposta final. Os resultados acima refletem o que já foi executado localmente.*"
+                                )
+                            else:
+                                fallback_note = (
+                                    f"⚠️ *Aviso: O modelo ({underlying_model}) retornou resposta vazia após a execução "
+                                    "das ferramentas locais. Os resultados acima refletem o que já foi executado localmente.*"
+                                )
+                            candidate_final = f"{fallback_summary}\n\n{fallback_note}".strip()
 
                     if not candidate_final.strip():
                         final_status = "failed"
@@ -1977,16 +1994,27 @@ async def run_local_agent_turn(
                         _notify(accumulated_steps, final_output_text, final_status)
                         break
 
+                    if not used_empty_fallback and hop_is_chainable:
+                        final_api_id = hop_raw_id
+                        current_prev_id = hop_raw_id
+
                     final_output_text = candidate_final
                     accumulated_steps.append({
                         "type": "model_output",
                         "content": [{"type": "text", "text": final_output_text}],
                     })
-                    final_status = hop_raw_status or "completed"
-                    if final_status in ("requires_action", "in_progress"):
-                        final_status = "completed"
+                    if used_empty_fallback:
+                        final_status = "incomplete"
+                    else:
+                        final_status = hop_raw_status or "completed"
+                        if final_status in ("requires_action", "in_progress"):
+                            final_status = "completed"
                     _notify(accumulated_steps, final_output_text, final_status)
                     break
+
+                if hop_is_chainable:
+                    final_api_id = hop_raw_id
+                    current_prev_id = hop_raw_id
 
                 if cleaned_output:
                     _, cleaned_output = extract_and_clean_session_title(cleaned_output)
