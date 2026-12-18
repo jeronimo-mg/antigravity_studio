@@ -340,6 +340,7 @@ if __name__ == "__main__":
     }
 
     val SUPPORTED_ANTIGRAVITY_MODELS = listOf(
+        "gemini-helium",
         "gemini-4-argon",
         "gemini-4-carbon",
         "gemini-4-hydrogen",

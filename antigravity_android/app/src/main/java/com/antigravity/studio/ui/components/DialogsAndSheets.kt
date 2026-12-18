@@ -328,6 +328,7 @@ fun RunSettingsSheet(
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
+                    "gemini-helium",
                     "gemini-4-argon",
                     "gemini-4-carbon",
                     "gemini-4-hydrogen",

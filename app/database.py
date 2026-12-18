@@ -95,6 +95,7 @@ def init_db() -> None:
                     WHERE model_name IS NULL
                        OR model_name = ''
                        OR model_name NOT IN (
+                           'gemini-helium',
                            'gemini-4-argon',
                            'gemini-4-carbon',
                            'gemini-4-hydrogen',

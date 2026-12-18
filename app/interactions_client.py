@@ -567,6 +567,7 @@ def _build_remote_environment_spec(
 
 
 SUPPORTED_ANTIGRAVITY_MODELS = (
+    "gemini-helium",
     "gemini-4-argon",
     "gemini-4-carbon",
     "gemini-4-hydrogen",
@@ -732,6 +733,16 @@ async def create_interaction(
                     current_payload["environment"] = _build_remote_environment_spec(fallback_sources)
                     _inject_fallback_history()
                     await asyncio.sleep(0.6)
+                    continue
+
+                if (
+                    is_agent
+                    and isinstance(current_payload.get("agent_config"), dict)
+                    and current_payload["agent_config"].get("model") == "gemini-helium"
+                ):
+                    current_payload["agent_config"] = dict(current_payload["agent_config"])
+                    current_payload["agent_config"]["model"] = "gemini-4-hydrogen"
+                    await asyncio.sleep(0.4)
                     continue
 
             # Tratamento resiliente para HTTP 500 / 502 / 503 / 504

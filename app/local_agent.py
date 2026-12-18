@@ -1670,6 +1670,18 @@ async def _run_antigravity_agent_hop(
                 payload["input"] = fallback_hop_input
             resp = await client.post(INTERACTIONS_BASE_URL, json=payload, headers=headers)
 
+        if (
+            resp.status_code == 400
+            and payload.get("agent")
+            and isinstance(payload.get("agent_config"), dict)
+            and payload["agent_config"].get("model") == "gemini-helium"
+        ):
+            payload.pop("agent", None)
+            payload.pop("environment", None)
+            payload.pop("agent_config", None)
+            payload["model"] = "gemini-helium"
+            resp = await client.post(INTERACTIONS_BASE_URL, json=payload, headers=headers)
+
         if resp.status_code == 429 and attempt < 4:
             wait_s = _parse_retry_after_seconds(resp, attempt)
             waited = 0.0
